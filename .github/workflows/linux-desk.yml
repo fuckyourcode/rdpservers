@@ -6,7 +6,18 @@ jobs:
     timeout-minutes: 360
     steps:
       - name: Setup RDP Desktop (XFCE + xrdp)
+        timeout-minutes: 15
         run: |
+          # Remove the unresponsive Azure mirror to avoid apt hanging
+          if [ -f /etc/apt/apt-mirrors.txt ]; then
+            sudo sed -i '/azure\.archive\.ubuntu\.com/d' /etc/apt/apt-mirrors.txt
+          fi
+
+          # Limit apt retries and timeout to prevent a single mirror from blocking indefinitely
+          echo 'Acquire::Retries "0";' | sudo tee /etc/apt/apt.conf.d/99ci-no-retry
+          echo 'Acquire::http::Timeout "20";' | sudo tee -a /etc/apt/apt.conf.d/99ci-no-retry
+          echo 'Acquire::https::Timeout "20";' | sudo tee -a /etc/apt/apt.conf.d/99ci-no-retry
+
           sudo apt update
           sudo apt install -y xfce4 xfce4-goodies xrdp dbus-x11
 
@@ -17,7 +28,7 @@ jobs:
           echo "xfce4-session" | sudo tee /root/.xsession > /dev/null
           sudo chmod +x /root/.xsession
 
-          # Allow xrdp to read SSL certs (needed on Ubuntu 24.04)
+          # Allow xrdp to read SSL certs (needed on Ubuntu 24.04+)
           sudo adduser xrdp ssl-cert
 
           # Ensure root login is allowed
@@ -32,6 +43,7 @@ jobs:
           sudo ufw reload || true
 
       - name: Install Tailscale
+        timeout-minutes: 10
         run: |
           curl -fsSL https://tailscale.com/install.sh | sudo sh
           sudo tailscale up --authkey=${{ secrets.TAILSCALE_AUTH_KEY }} --hostname=ubuntu-rdp-${{ github.run_id }}
