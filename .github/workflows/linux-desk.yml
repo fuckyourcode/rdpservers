@@ -1,0 +1,51 @@
+name: Ubuntu-RDP-Desktop
+on: workflow_dispatch
+jobs:
+  ubuntu-rdp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Setup RDP Desktop (XFCE + xrdp)
+        run: |
+          sudo apt update
+          sudo apt install -y xfce4 xfce4-goodies xrdp dbus-x11
+
+          # Set root password
+          echo "root:root" | sudo chpasswd
+
+          # Configure xrdp to launch XFCE for root
+          echo "xfce4-session" > /root/.xsession
+          chmod +x /root/.xsession
+
+          # Allow xrdp to read SSL certs (needed on 24.04)
+          sudo adduser xrdp ssl-cert
+
+          # Start xrdp
+          sudo systemctl enable xrdp
+          sudo systemctl restart xrdp
+
+          # Open firewall
+          sudo ufw allow 3389/tcp || true
+          sudo ufw reload || true
+
+      - name: Install Tailscale
+        run: |
+          curl -fsSL https://tailscale.com/install.sh | sudo sh
+          sudo tailscale up --authkey=${{ secrets.TAILSCALE_AUTH_KEY }} --hostname=ubuntu-rdp-${{ github.run_id }}
+          TS_IP=$(sudo tailscale ip -4)
+          echo "TS_IP=$TS_IP" >> $GITHUB_ENV
+
+      - name: Show Connection Info
+        run: |
+          echo ""
+          echo "=========================================="
+          echo "✅ RDP Desktop Ready"
+          echo "=========================================="
+          echo "RDP Address: $TS_IP:3389"
+          echo "Username: root"
+          echo "Password: root"
+          echo "Session: Xorg"
+          echo "=========================================="
+
+      - name: Keep Alive
+        run: sleep 600h
