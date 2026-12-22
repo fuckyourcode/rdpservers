@@ -13,12 +13,15 @@ jobs:
           # Set root password
           echo "root:root" | sudo chpasswd
 
-          # Configure xrdp to launch XFCE for root
-          echo "xfce4-session" > /root/.xsession
-          chmod +x /root/.xsession
+          # Write .xsession for root using sudo tee (runner user can't write to /root directly)
+          echo "xfce4-session" | sudo tee /root/.xsession > /dev/null
+          sudo chmod +x /root/.xsession
 
-          # Allow xrdp to read SSL certs (needed on 24.04)
+          # Allow xrdp to read SSL certs (needed on Ubuntu 24.04)
           sudo adduser xrdp ssl-cert
+
+          # Ensure root login is allowed
+          sudo sed -i 's/AllowRootLogin=false/AllowRootLogin=true/' /etc/xrdp/sesman.ini
 
           # Start xrdp
           sudo systemctl enable xrdp
