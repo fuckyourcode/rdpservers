@@ -1,0 +1,63 @@
+name: Kali Linux SSH Session
+
+on:
+  workflow_dispatch:
+    inputs:
+      timeout:
+        description: 'Session timeout in minutes'
+        required: false
+        default: '60'
+
+jobs:
+  kali-ssh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Kali Linux tools (latest)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl wget gnupg ca-certificates openssh-client
+
+          # Add official Kali repo
+          echo "deb https://http.kali.org/kali kali-rolling main contrib non-free non-free-firmware" | \
+            sudo tee /etc/apt/sources.list.d/kali.list
+
+          # Add Kali GPG key
+          curl -fsSL https://archive.kali.org/archive-key.asc | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/kali-archive-keyring.gpg
+
+          # Update and install a set of Kali tools (adjust as needed)
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            kali-tools-top10 \
+            openssh-server \
+            tmux \
+            zsh \
+            git \
+            nmap \
+            metasploit-framework \
+            sqlmap \
+            hydra \
+            john \
+            wireshark-cli \
+            netcat-traditional \
+            dnsutils \
+            iputils-ping
+
+      - name: Configure SSH server
+        run: |
+          sudo mkdir -p /var/run/sshd
+          echo "PermitRootLogin yes" | sudo tee -a /etc/ssh/sshd_config
+          echo "PasswordAuthentication yes" | sudo tee -a /etc/ssh/sshd_config
+
+      - name: Start tmate SSH session
+        uses: mxschmitt/action-tmate@v3
+        with:
+          limit-access-to-actor: false   # set true to only allow the workflow triggerer
+          timeout-minutes: ${{ github.event.inputs.timeout }}
+        env:
+          # Optional: pass a custom shell
+          SHELL: /bin/bash
