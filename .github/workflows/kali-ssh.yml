@@ -38,28 +38,44 @@ jobs:
             curl \
             git
 
-          # Set root password
+          # Set root password (force unlock too)
           echo "root:root" | sudo chpasswd
+          sudo passwd -u root || true
 
-          # Force password auth with highest-priority drop-in
+          # Remove any drop-in configs that might disable password auth
+          sudo rm -f /etc/ssh/sshd_config.d/*.conf
+
+          # Write a clean, explicit override drop-in (read FIRST)
           sudo mkdir -p /etc/ssh/sshd_config.d
           sudo tee /etc/ssh/sshd_config.d/00-override.conf > /dev/null <<EOF
-          PasswordAuthentication yes
+          Port 22
           PermitRootLogin yes
+          PasswordAuthentication yes
+          ChallengeResponseAuthentication yes
+          KbdInteractiveAuthentication yes
+          UsePAM yes
           PubkeyAuthentication yes
+          AuthenticationMethods password
+          PermitEmptyPasswords no
           EOF
 
-          # Also patch the main config as a fallback
-          sudo sed -i 's/#\?PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config
-          sudo sed -i 's/#\?PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config
+          # Patch main config as fallback
+          sudo sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config
+          sudo sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config
+          sudo sed -i 's/^#\?KbdInteractiveAuthentication.*/KbdInteractiveAuthentication yes/' /etc/ssh/sshd_config
+          sudo sed -i 's/^#\?UsePAM.*/UsePAM yes/' /etc/ssh/sshd_config
 
-          # Validate config and reload SSH
+          # Ensure PAM allows password auth (Ubuntu default is fine, but verify)
+          sudo grep -q '^@include common-auth' /etc/pam.d/sshd || echo '@include common-auth' | sudo tee -a /etc/pam.d/sshd
+
+          # Validate and restart
           sudo sshd -t
           sudo systemctl enable ssh
           sudo systemctl restart ssh
 
-          # Print effective SSH settings for verification
-          sudo sshd -T | grep -Ei 'passwordauthentication|permitrootlogin'
+          echo "===== EFFECTIVE SSHD CONFIG ====="
+          sudo sshd -T | grep -Ei 'passwordauthentication|permitrootlogin|authenticationmethods|usepam|kbdinteractive'
+          echo "================================="
 
       - name: Install Tailscale
         run: |
