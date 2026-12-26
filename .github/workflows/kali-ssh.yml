@@ -1,42 +1,30 @@
-name: Kali Linux SSH Session
-
-on:
-  workflow_dispatch:
-    inputs:
-      timeout:
-        description: 'Session timeout in minutes'
-        required: false
-        default: '60'
+name: Kali-SSH-Terminal
+on: workflow_dispatch
 
 jobs:
   kali-ssh:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-
+    timeout-minutes: 360
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install Kali Linux tools (latest)
+      - name: Setup Kali Linux SSH Server
         run: |
-          sudo apt-get update
-          sudo apt-get install -y curl wget gnupg ca-certificates openssh-client
+          sudo apt update
 
-          # Add official Kali repo
+          # Add official Kali repository
           echo "deb https://http.kali.org/kali kali-rolling main contrib non-free non-free-firmware" | \
             sudo tee /etc/apt/sources.list.d/kali.list
 
           # Add Kali GPG key
-          curl -fsSL https://archive.kali.org/archive-key.asc | sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/kali-archive-keyring.gpg
+          curl -fsSL https://archive.kali.org/archive-key.asc | \
+            sudo gpg --dearmor -o /etc/apt/trusted.gpg.d/kali-archive-keyring.gpg
 
-          # Update and install a set of Kali tools (adjust as needed)
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            kali-tools-top10 \
+          sudo apt update
+
+          # Install SSH + Kali tools (adjust tool set as needed)
+          sudo apt install -y --no-install-recommends \
             openssh-server \
-            tmux \
-            zsh \
-            git \
+            kali-tools-top10 \
+            kali-linux-headless \
             nmap \
             metasploit-framework \
             sqlmap \
@@ -45,19 +33,42 @@ jobs:
             wireshark-cli \
             netcat-traditional \
             dnsutils \
-            iputils-ping
+            iputils-ping \
+            tmux \
+            zsh \
+            curl \
+            git
 
-      - name: Configure SSH server
-        run: |
-          sudo mkdir -p /var/run/sshd
+          # Set root password
+          echo "root:root" | sudo chpasswd
+
+          # Configure SSH to allow root login with password
+          sudo sed -i 's/#PermitRootLogin prohibit-password/PermitRootLogin yes/' /etc/ssh/sshd_config
+          sudo sed -i 's/PasswordAuthentication no/PasswordAuthentication yes/' /etc/ssh/sshd_config
+          sudo sed -i 's/#PermitRootLogin prohibit-password/PermitRootLogin yes/' /etc/ssh/sshd_config
           echo "PermitRootLogin yes" | sudo tee -a /etc/ssh/sshd_config
           echo "PasswordAuthentication yes" | sudo tee -a /etc/ssh/sshd_config
 
-      - name: Start tmate SSH session
-        uses: mxschmitt/action-tmate@v3
-        with:
-          limit-access-to-actor: false   # set true to only allow the workflow triggerer
-          timeout-minutes: ${{ github.event.inputs.timeout }}
-        env:
-          # Optional: pass a custom shell
-          SHELL: /bin/bash
+          # Start SSH
+          sudo systemctl enable ssh
+          sudo systemctl restart ssh
+
+      - name: Install Tailscale
+        run: |
+          curl -fsSL https://tailscale.com/install.sh | sudo sh
+          sudo tailscale up --authkey=${{ secrets.TAILSCALE_AUTH_KEY }} --hostname=kali-ssh-${{ github.run_id }}
+          TS_IP=$(sudo tailscale ip -4)
+          echo "TS_IP=$TS_IP" >> $GITHUB_ENV
+
+      - name: Show Connection Info
+        run: |
+          echo ""
+          echo "=========================================="
+          echo "✅ Kali Linux SSH Server Ready"
+          echo "=========================================="
+          echo "ssh root@$TS_IP"
+          echo "Password: root"
+          echo "=========================================="
+
+      - name: Keep Alive
+        run: sleep 600h
