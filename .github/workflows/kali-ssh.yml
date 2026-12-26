@@ -20,17 +20,16 @@ jobs:
 
           sudo apt update
 
-          # Install SSH + Kali tools (adjust tool set as needed)
+          # Install SSH + Kali tools
           sudo apt install -y --no-install-recommends \
             openssh-server \
             kali-tools-top10 \
-            kali-linux-headless \
             nmap \
             metasploit-framework \
             sqlmap \
             hydra \
             john \
-            wireshark-cli \
+            tshark \
             netcat-traditional \
             dnsutils \
             iputils-ping \
@@ -45,7 +44,6 @@ jobs:
           # Configure SSH to allow root login with password
           sudo sed -i 's/#PermitRootLogin prohibit-password/PermitRootLogin yes/' /etc/ssh/sshd_config
           sudo sed -i 's/PasswordAuthentication no/PasswordAuthentication yes/' /etc/ssh/sshd_config
-          sudo sed -i 's/#PermitRootLogin prohibit-password/PermitRootLogin yes/' /etc/ssh/sshd_config
           echo "PermitRootLogin yes" | sudo tee -a /etc/ssh/sshd_config
           echo "PasswordAuthentication yes" | sudo tee -a /etc/ssh/sshd_config
 
